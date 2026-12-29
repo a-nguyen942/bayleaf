@@ -14,6 +14,7 @@
 
 import { OpenAPIHono, createRoute } from '@hono/zod-openapi';
 import { cors } from 'hono/cors';
+import { HTTPException } from 'hono/http-exception';
 import type { AppEnv } from './types';
 import { renderErrorPage, renderPage } from './templates/layout';
 import { getModelInfo } from './openrouter';
@@ -300,6 +301,11 @@ app.notFound((c) => renderPage(c, renderErrorPage('Not Found', 'The page you req
 // ── Error handler ─────────────────────────────────────────────────
 
 app.onError((err, c) => {
+  // Hono's JSON validator throws before a route's own validation hook can answer.
+  if (err instanceof HTTPException && err.status === 400) {
+    const code = c.req.path.startsWith('/grants') ? 'invalid_request' : 400;
+    return c.json({ error: { message: 'Invalid JSON in request body.', code } }, 400);
+  }
   console.error('Unhandled error:', err);
   return renderPage(c, renderErrorPage('Server Error', 'An unexpected error occurred.'), 500);
 });
